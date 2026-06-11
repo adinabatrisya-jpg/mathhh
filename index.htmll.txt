@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Definite Integral Calculator</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f5f7fb;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            width: 100%;
+            max-width: 900px;
+            padding: 25px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+        }
+        @media (max-width: 768px) {
+            .container { grid-template-columns: 1fr; }
+        }
+        .control-panel {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        h2 {
+            margin-top: 0;
+            color: #2c3e50;
+            font-weight: 600;
+        }
+        .input-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 600;
+            color: #5a6a85;
+            font-size: 0.9rem;
+        }
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e6ed;
+            border-radius: 8px;
+            font-size: 1rem;
+            box-sizing: border-box;
+            transition: border-color 0.2s;
+        }
+        input:focus {
+            outline: none;
+            border-color: #3b82f6;
+        }
+        .bounds-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        .result-box {
+            background-color: #eff6ff;
+            border-left: 5px solid #3b82f6;
+            padding: 15px;
+            border-radius: 4px;
+            margin-top: 10px;
+        }
+        .result-title {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #1e40af;
+            margin: 0 0 5px 0;
+        }
+        .result-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #1d4ed8;
+            margin: 0;
+        }
+        .error {
+            color: #dc2626;
+            font-size: 0.85rem;
+            margin-top: 5px;
+            display: none;
+        }
+        .graph-panel {
+            position: relative;
+            min-height: 350px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="control-panel">
+        <h2>Integration Calculator</h2>
+        <p style="color:#718096; margin-top:-10px; font-size:0.9rem;">Supports standard math syntax like <code style="background:#edf2f7; padding:2px 4px; border-radius:4px;">x^2</code>, <code style="background:#edf2f7; padding:2px 4px; border-radius:4px;">sin(x)</code>, <code style="background:#edf2f7; padding:2px 4px; border-radius:4px;">exp(x)</code>.</p>
+        
+        <div class="input-group">
+            <label for="function-input">Function f(x)</label>
+            <input type="text" id="function-input" value="x^2 - 2x + 1">
+            <div id="error-msg" class="error">Invalid mathematical expression.</div>
+        </div>
+
+        <div class="bounds-group">
+            <div class="input-group">
+                <label for="input-a">Lower Bound (a)</label>
+                <input type="number" id="input-a" value="0" step="any">
+            </div>
+            <div class="input-group">
+                <label for="input-b">Upper Bound (b)</label>
+                <input type="number" id="input-b" value="3" step="any">
+            </div>
+        </div>
+
+        <div class="result-box">
+            <p class="result-title">Definite Integral Value</p>
+            <p class="result-value" id="integral-result">0.0000</p>
+        </div>
+    </div>
+
+    <div class="graph-panel">
+        <canvas id="myChart"></canvas>
+    </div>
+</div>
+
+<script>
+    let chart;
+    const ctx = document.getElementById('myChart').getContext('2d');
+
+    // DOM Elements
+    const funcInput = document.getElementById('function-input');
+    const inputA = document.getElementById('input-a');
+    const inputB = document.getElementById('input-b');
+    const resultDisplay = document.getElementById('integral-result');
+    const errorMsg = document.getElementById('error-msg');
+
+    // Simpson's Rule for Numerical Integration
+    function integrate(f, a, b, n = 1000) {
+        if (n % 2 !== 0) n++; // Simpson's rule requires an even number of intervals
+        const h = (b - a) / n;
+        let sum = f(a) + f(b);
+
+        for (let i = 1; i < n; i++) {
+            const x = a + i * h;
+            sum += i % 2 === 0 ? 2 * f(x) : 4 * f(x);
+        }
+        return (h / 3) * sum;
+    }
+
+    // Main Update Function
+    function updateCalculator() {
+        errorMsg.style.display = 'none';
+        const exprString = funcInput.value;
+        const a = parseFloat(inputA.value);
+        const b = parseFloat(inputB.value);
+
+        if (isNaN(a) || isNaN(b)) return;
+
+        try {
+            // Compile the user math string using Math.js
+            const compiledExpr = math.compile(exprString);
+            const f = (xValue) => compiledExpr.evaluate({ x: xValue });
+
+            // Test evaluation to catch syntax errors early
+            f(a);
+
+            // 1. Calculate the Integral
+            const area = integrate(f, a, b);
+            resultDisplay.textContent = isNaN(area) ? "Undefined" : area.toFixed(5);
+
+            // 2. Generate Graph Data
+            // We want a view slightly wider than the bounds [a, b] to give context like Desmos
+            const padding = Math.max(Math.abs(b - a) * 0.5, 1);
+            const viewMin = Math.min(a, b) - padding;
+            const viewMax = Math.max(a, b) + padding;
+            
+            const labels = [];
+            const lineData = [];
+            const fillData = [];
+
+            const steps = 150;
+            const stepSize = (viewMax - viewMin) / steps;
+
+            for (let i = 0; i <= steps; i++) {
+                const currentX = viewMin + (i * stepSize);
+                let currentY;
+                
+                try {
+                    currentY = f(currentX);
+                } catch(e) {
+                    currentY = null;
+                }
+
+                labels.push(currentX.toFixed(2));
+                lineData.push({ x: currentX, y: currentY });
+
+                // Fill logic: Only populate data between 'a' and 'b' for the shaded integral region
+                if (currentX >= Math.min(a, b) && currentX <= Math.max(a, b)) {
+                    fillData.push({ x: currentX, y: currentY });
+                }
+            }
+
+            // Update Chart.js Instance
+            if (chart) {
+                chart.data.datasets[0].data = lineData;
+                chart.data.datasets[1].data = fillData;
+                chart.update('none'); // silent update for performance
+            } else {
+                initChart(lineData, fillData);
+            }
+
+        } catch (error) {
+            errorMsg.style.display = 'block';
+            resultDisplay.textContent = "Error";
+        }
+    }
+
+    // Initialize the Chart
+    function initChart(lineData, fillData) {
+        chart = new Chart(ctx, {
+            type: 'scatter',
+            data: {
+                datasets: [
+                    {
+                        label: 'f(x)',
+                        data: lineData,
+                        showLine: true,
+                        borderColor: '#3b82f6',
+                        borderWidth: 3,
+                        pointRadius: 0,
+                        fill: false,
+                        tension: 0.1
+                    },
+                    {
+                        label: '∫ f(x) dx Area',
+                        data: fillData,
+                        showLine: true,
+                        borderColor: 'transparent',
+                        pointRadius: 0,
+                        backgroundColor: 'rgba(59, 130, 246, 0.25)',
+                        fill: 'origin' // Fills down/up to the x-axis
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    x: {
+                        type: 'linear',
+                        position: 'bottom',
+                        grid: { color: '#
